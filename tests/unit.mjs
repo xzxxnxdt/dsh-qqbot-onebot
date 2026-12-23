@@ -1,4 +1,4 @@
-// 离线单元测试：不依赖 NapCat / dsh，验证纯逻辑部分。
+// 离线单元测试：不依赖 OneBot 服务端 / dsh，验证纯逻辑部分。
 //
 // 跑法：
 //   node tests/unit.mjs

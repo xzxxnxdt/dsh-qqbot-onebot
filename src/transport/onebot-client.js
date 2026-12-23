@@ -1,7 +1,7 @@
 // OneBot v11 反向/正向 WebSocket 客户端。
 //
-// 连接形态：本插件作为 WS 客户端，主动连到 NapCat 暴露的 OneBot 端点
-// （NapCat 侧配置为「正向 WebSocket 服务器」，默认 ws://127.0.0.1:3001）。
+// 连接形态：本插件作为 WS 客户端，主动连到 OneBot 实现暴露的端点
+// （SnowLuma / NapCat 侧配置为「正向 WebSocket 服务器」，默认 ws://127.0.0.1:3001）。
 //
 // 协议要点：
 //   - 上行（我们发）：{"action": "...", "params": {...}, "echo": "<id>"}
@@ -10,7 +10,7 @@
 //       b) 动作响应：{"status": "ok"|"failed", "retcode": 0, "data": {...}, "echo": "<id>"}
 //   用 echo 把响应和请求对上，超时即失败。
 //
-// 断线重连：NapCat 重启或 QQ 掉线后 WS 会断，这里做指数退避重连。
+// 断线重连：SnowLuma / NapCat 重启或 QQ 掉线后 WS 会断，这里做指数退避重连。
 
 import { EventEmitter } from 'node:events';
 

@@ -119,7 +119,7 @@ if ($patchRaw -match 'id:\s*im-onebot') {
 } else {
   $block = @"
 
-# OneBot (NapCat) channel: route QQ messages into the dsh agent loop.
+# OneBot v11 (SnowLuma / NapCat) channel: route QQ messages into the dsh agent loop.
 # Set disabled to false after filling selfId/wsUrl, then restart dsh.
 - id: im-onebot
   disabled: true
@@ -150,6 +150,6 @@ Write-Host "下一步：" -ForegroundColor Cyan
 Write-Host "  1. 编辑 $PatchYml"
 Write-Host "     找到 id: im-onebot，填 selfId（机器人的 QQ 号）和 token"
 Write-Host "     把 disabled: true 改成 false"
-Write-Host "  2. 确认 NapCat 的 OneBot WebSocket 在 127.0.0.1:3001"
+Write-Host "  2. 确认 OneBot v11 的 WebSocket 服务在 127.0.0.1:3001（SnowLuma 默认端口）"
 Write-Host "  3. 重启 DeepSeek Harness"
 Write-Host "  4. 在 QQ 里给机器人发消息，日志里搜 im-onebot"

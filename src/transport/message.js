@@ -1,4 +1,4 @@
-// OneBot v11 消息段解析：把 NapCat 推来的 message 数组，还原成
+// OneBot v11 消息段解析：把 OneBot 实现推来的 message 数组，还原成
 // 「AI 该看到的纯文本」+「要不要触发」+「回复目标」。
 //
 // OneBot 消息段形态（数组形式）：
@@ -139,7 +139,7 @@ export function shouldHandle(event, { selfId, requireMention }) {
   if (!requireMention) return true;
 
   const parsed = parseMessageSegments(event.message, { selfId });
-  // @ 了机器人自己（或 @全体，NapCat 有时把它算进来）
+  // @ 了机器人自己（或 @全体，部分 OneBot 实现会把它算进来）
   return parsed.atSelf.some((qq) => qq === String(selfId));
 }
 

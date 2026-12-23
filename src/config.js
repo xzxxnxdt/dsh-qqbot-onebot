@@ -11,7 +11,7 @@ export const ConfigSchema = Schema.object({
   // ── 连接 ──
   wsUrl: Schema.string()
     .default('ws://127.0.0.1:3001')
-    .description('OneBot v11 WebSocket 地址（NapCat 正向 WS 服务端）'),
+    .description('OneBot v11 WebSocket 地址（SnowLuma / NapCat 的 WS 服务端）'),
   token: Schema.string().default('').description('OneBot access token'),
   selfId: Schema.string().default('').description('机器人 QQ 号（必填，否则 @ 判定不准）'),
 

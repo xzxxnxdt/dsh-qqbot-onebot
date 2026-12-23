@@ -1,4 +1,4 @@
-// 离线单元测试：自主学习 + 聊天流水，不依赖 NapCat / dsh / 模型。
+// 离线单元测试：自主学习 + 聊天流水，不依赖 OneBot 服务端 / dsh / 模型。
 //
 // 跑法：
 //   node tests/learning.mjs

@@ -59,7 +59,7 @@ export async function downloadImage(
 ) {
   if (!url) return { ok: false, error: '没有图片地址' };
 
-  // base64:// 形式（NapCat 有时这么给）
+  // base64:// 形式（部分 OneBot 实现会这么给）
   if (url.startsWith('base64://')) {
     try {
       const buf = Buffer.from(url.slice('base64://'.length), 'base64');

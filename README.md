@@ -1,6 +1,8 @@
 # dsh-qqbot-onebot
 
-把 QQ（通过 [NapCat](https://github.com/NapNeko/NapCatQQ) 暴露的 OneBot v11 接口）接入 DeepSeek Harness / DSH 的 IM 通道插件。
+把 QQ（通过 **SnowLuma** 暴露的 OneBot v11 接口）接入 DeepSeek Harness / DSH 的 IM 通道插件。
+
+> 本插件按 OneBot v11 标准编写，当前实际使用 **SnowLuma 2.x** 运行；NapCat 等其他兼容 OneBot v11 的实现也可用。
 
 QQ 消息收进来后交给 DSH 的 agent loop 处理，模型回复再经 OneBot 发回 QQ。插件不碰模型路由、不改 agent loop，只做传输层和聊天周边能力。
 
@@ -18,7 +20,7 @@ QQ 消息收进来后交给 DSH 的 agent loop 处理，模型回复再经 OneBo
 
 - Windows（电脑操作 / 语音兜底 / 安卓辅助脚本按 Windows 写的）
 - 已安装并运行的 DeepSeek Harness 桌面版（带插件系统）
-- 已配置好的 NapCat，提供 OneBot v11 WebSocket（默认 `ws://127.0.0.1:3001`）
+- 已配置好的 OneBot v11 服务端（当前使用 SnowLuma；NapCat 等兼容实现也可），提供 OneBot v11 WebSocket（默认 `ws://127.0.0.1:3001`）
 - Node.js >= 20.3（DSH 自带运行时即可；离线单测直接用 node 跑）
 - 可选：ffmpeg / ffprobe（唱歌截取原曲）、adb + Python(Pillow)（安卓真机控制）、MOSS 或系统 SAPI（语音合成）
 
@@ -40,7 +42,7 @@ cd dsh-qqbot-onebot
 
 然后配置并启用，重启 DSH：
 
-1. 复制密钥模板并填写：把 `.env.secret.example` 复制成 `.env.secret`，至少填 `QQONEBOT_SELF_ID`（机器人 QQ 号）、`QQONEBOT_OWNER_QQ`（你的 QQ 号）、`QQONEBOT_TOKEN`（NapCat 的 access token）和 `QQONEBOT_WS_URL`
+1. 复制密钥模板并填写：把 `.env.secret.example` 复制成 `.env.secret`，至少填 `QQONEBOT_SELF_ID`（机器人 QQ 号）、`QQONEBOT_OWNER_QQ`（你的 QQ 号）、`QQONEBOT_TOKEN`（OneBot 服务端的 access token）和 `QQONEBOT_WS_URL`
 2. 编辑 `%USERPROFILE%\.dsh\profiles\desktop\cordis.patch.yml`：找到 `im-onebot`，按需改 `wsUrl` / `selfId` / `ownerQq` / `token`，把 `disabled: true` 改成 `false`
 3. 重启 DeepSeek Harness；在 QQ 里给机器人发条消息，看 `data/plugin.log` 里有没有连接和收发记录
 
@@ -53,7 +55,7 @@ cd dsh-qqbot-onebot
 
 | 配置 | 说明 | 默认 |
 |---|---|---|
-| `wsUrl` | NapCat OneBot WebSocket 地址 | `ws://127.0.0.1:3001` |
+| `wsUrl` | OneBot v11 WebSocket 地址（SnowLuma 的 WS 服务端） | `ws://127.0.0.1:3001` |
 | `token` | OneBot access token | 空（从 `.env.secret` 兜底） |
 | `selfId` | 机器人自己的 QQ 号；用于 @ 判定和排除自己 | 从 `.env.secret` 兜底 |
 | `ownerQq` | 主人 QQ 号（可逗号分隔）；只有主人能使用助理工具 | 空（不设主人时助理工具对所有人关闭） |

@@ -3,8 +3,8 @@
 # 当本包通过 `dsh plugin --profile <name> add <path>` 安装后，dsh 启动时自动加载此 patch。
 #
 # 环境变量（也可在插入行的 config 里直接写死）：
-#   QQONEBOT_WS_URL   - OneBot v11 WebSocket 地址（默认 ws://127.0.0.1:3001）
-#   QQONEBOT_TOKEN    - OneBot access token（NapCat 配置的 token，可留空）
+#   QQONEBOT_WS_URL   - OneBot v11 WebSocket 地址（SnowLuma 默认 ws://127.0.0.1:3001）
+#   QQONEBOT_TOKEN    - OneBot access token（SnowLuma / NapCat 配置的 token，可留空）
 #   QQONEBOT_SELF_ID  - 机器人自己的 QQ 号（用于判断 @ 与自身消息过滤）
 #   QQONEBOT_OWNER_QQ - 主人 QQ 号（只有主人能用助理工具）
 #

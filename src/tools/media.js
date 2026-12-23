@@ -4,8 +4,8 @@
 //   1. 本地文件：{ type: 'image', data: { file: 'file:///C:/path/a.png' } }
 //   2. base64：  { type: 'image', data: { file: 'base64://<...>' } }
 //
-// NapCat 对本地路径支持良好，但路径要用正斜杠或 file:// 形式。
-// 语音用 record 段，NapCat 会自动转码。
+// OneBot 实现（SnowLuma / NapCat）对本地路径支持良好，但路径要用正斜杠或 file:// 形式。
+// 语音用 record 段，由 OneBot 实现处理音频文件。
 
 import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -16,7 +16,7 @@ export const VOICE_EXTS = new Set(['.mp3', '.wav', '.ogg', '.aac', '.silk', '.am
 /** 本地路径 → OneBot 可用的 file 值 */
 function toOneBotFile(filePath) {
   const abs = path.resolve(filePath);
-  // NapCat 在 Windows 上接受正斜杠的绝对路径
+  // OneBot 实现在 Windows 上接受正斜杠的绝对路径
   return abs.replace(/\\/g, '/');
 }
 

@@ -1,8 +1,8 @@
-// dsh-qqbot-onebot —— OneBot v11 (NapCat) 的 dsh IM 通道插件。
+// dsh-qqbot-onebot —— OneBot v11 (SnowLuma / NapCat) 的 dsh IM 通道插件。
 //
 // 架构（与官方 @tencent-connect/dsh-qqbot 同构，只换传输层）：
 //
-//   QQ ←NapCat→ OneBot WS ←本插件→ ctx.agents → dsh agent loop → LLM
+//   QQ ←SnowLuma→ OneBot WS ←本插件→ ctx.agents → dsh agent loop → LLM
 //                                  ↑                              │
 //                                  └──── session/event ───────────┘
 //
@@ -94,7 +94,7 @@ export async function apply(ctx, config) {
   // ── 密钥兜底 ────────────────────────────────────────────────
   // cordis.patch.yml 里写的是 `token: !!js process.env.QQONEBOT_TOKEN || ''`，
   // 依赖 DSH 进程环境里有这个变量。但 DSH 怎么启动的不确定（双击、脚本、
-  // 开机自启……），环境变量经常是空的，结果 token 为空 → NapCat 立刻踢连接
+  // 开机自启……），环境变量经常是空的，结果 token 为空 → OneBot 服务端立刻踢连接
   // （close code 1005），表现就是"QQ 能连上但一发消息就没反应"。
   // 所以这里直接读插件自己的 .env.secret 兜底，不依赖启动方式。
   const secrets = readSecretFile(path.join(HERE, '..', '.env.secret'));
@@ -636,7 +636,7 @@ export async function apply(ctx, config) {
     trace(
       `启动完成 工具=${totalTools} 表情包=${stickers.count} 曲库=${songs.count} cwd=${config.cwd || path.join(HERE, '..')}`,
     );
-    // 连不上 NapCat 时最难查的就是"到底有没有发起连接"。
+    // 连不上 OneBot 服务端时最难查的就是"到底有没有发起连接"。
     // 这行落盘一次，能区分"没调用 start"和"调了但连不上"。
     trace(`准备连接 OneBot ${wsUrl} token=${token ? '已配置' : '空！'}`);
     client.start();
