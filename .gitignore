@@ -1,0 +1,32 @@
+# 依赖
+node_modules/
+
+# 运行时数据（图片/语音/日志/状态，含私事，别提交）
+data/*
+!data/.gitkeep
+*.log
+*.log.old
+
+# 密钥：真实密钥放 .env.secret（本文件被忽略），模板提交
+.env.secret
+.env.secret.bak*
+.env
+
+# 自己的素材：表情包和歌曲文件不提交
+stickers/*
+!stickers/README.md
+songs/*
+!songs/README.txt
+
+# 临时
+*.tmp
+*.writing
+
+# 历史备份/归档（不参与版本管理）
+archive/
+*.before-*
+*.broken-backup
+*.bak
+
+# 测试产物
+coverage/
