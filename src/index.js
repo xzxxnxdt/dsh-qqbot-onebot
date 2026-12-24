@@ -446,6 +446,8 @@ export async function apply(ctx, config) {
   //
   // coldStart：没聊过的人也主动找。内存里的会话表只有聊过的人、重启还会清空，
   // 所以这条路要靠 QQ 好友列表补人——由 friends() 现拿，onColdSpeak 负责发。
+  // 每个目标最近主动说过的正文：下次生成时避开重复（最多留 4 条）。
+  const recentProactive = new Map();
   const proactive = new Proactive({
     config: {
       enabled: config.proactive?.enabled ?? false,
@@ -486,36 +488,29 @@ export async function apply(ctx, config) {
       }
     },
     onColdSpeak: async (qq, seed) => {
-      // 没聊过的人：让她用自己的话开口。
+      // 没聊过的人（或重启后还没恢复活跃会话的老朋友）：走这个 QQ 的真实会话。
       //
-      // 这里**不能**按 qq 分桶建 agent。runScratchAgent 每个 key 会 derive 出
-      // 一个独立 sessionId，等于每次主动找新人都往 DSH 里塞一个新会话——
-      // 联系人一多，GUI 的会话列表就被这些一次性开场白填满了。
-      //
-      // 所以所有冷启动共用一个 'cold' agent，对方是谁只体现在提示词里。
-      // 那个 agent 不保留上下文（每次都是"第一次跟这个人说话"），这也对：
-      // 开场白的意义本来就是从零开始，不该带着上一个人的记忆。
-      const target = { scope: 'c2c', targetId: String(qq), msgId: null };
-      // 连接断了就别白烧一次模型调用——生成了话也发不出去。
+      // 以前这里用 scratch 的 'cold' agent 生成，但那个 agent 不在 manager 里，
+      // system-prompt 钩子认不出它是 QQ 会话，用的是 DSH 编码助手的默认提示词
+      // ——人设、记忆、学到的说法都没有，所以开场白永远像模板。而且它发的话
+      // 不进入任何聊天历史，对方回了「啥啊」它自己都不知道刚才说了什么。
+      // 现在 getOrCreate 拿真实会话：旧会话会被 resume，新人则建一个真会话；
+      // 人设/记忆/上下文与正常聊天一致，开场白也会留在历史里。
       if (!client.connected) {
         trace(`[proactive] 连接断着，这次不找 ${qq}`);
         return;
       }
-      let text = '';
+      const target = { scope: 'c2c', targetId: String(qq), msgId: null };
       try {
-        const prompt = proactivePrompt(`第一次跟这个 QQ（${qq}）说话：${seed}`, {});
-        text = await runScratchAgent('cold', prompt);
+        const record = await manager.getOrCreate('c2c', String(qq), String(qq), target);
+        if (typeof manager.onSpeak === 'function') {
+          await manager.onSpeak(record, seed);
+        }
+        trace(`[proactive] 主动找 ${qq}（会话 ${record.sessionKey}）`);
       } catch (err) {
-        logger.warn?.(`[proactive] 给 ${qq} 生成开场白失败: ${err?.message || err}`);
+        trace(`[proactive] 给 ${qq} 发主动消息失败: ${err?.message || err}`);
+        logger.warn?.(`[proactive] 给 ${qq} 发主动消息失败: ${err?.message || err}`);
       }
-      // 模型没给出东西就干脆不发。宁可这次不吭声，也不要甩一句指令原文过去。
-      const line = String(text || '').trim();
-      if (!line) {
-        trace(`[proactive] 给 ${qq} 没生成出话，这次跳过`);
-        return;
-      }
-      await sendText(target, line);
-      trace(`[proactive] 主动找没聊过的 ${qq}：${line.slice(0, 40)}`);
     },
   });
 
@@ -527,12 +522,16 @@ export async function apply(ctx, config) {
       return;
     }
     const thought = mind.pickFor(record.sessionKey);
-    const hint = thought ? `你一直憋着想说的：${thought.text}` : seed;
-    const prompt = proactivePrompt(hint, { lastMessage: record.lastMessage });
+    const prompt = proactivePrompt(seed, {
+      lastMessage: record.lastMessage,
+      thought: thought?.text,
+      recentOpeners: recentProactive.get(String(record.peerId)) || [],
+    });
     const llm = await import('@deepseek-ai/dsh-llm');
+    const startedAt = Date.now();
     record.agent.followup(
       llm.createUserMessage({
-        content: [{ type: 'text', text: `（安静，对方没有新消息）\n${prompt}` }],
+        content: [{ type: 'text', text: prompt }],
         source: { kind: 'user' },
       }),
     );
@@ -542,11 +541,26 @@ export async function apply(ctx, config) {
     } catch {
       // ignore
     }
+    // 记下这次真的发出去的正文，下次生成时让它避开重复的句子/句式。
+    // deliverReply 是异步发送，稍等片刻再从 chatlog 里取这一轮她发的最后一条。
+    setTimeout(() => {
+      try {
+        const row = chatlog
+          .recent(30)
+          .reverse()
+          .find((r) => r.self && String(r.peer) === String(record.peerId) && r.ts >= startedAt);
+        if (!row?.text) return;
+        const prev = recentProactive.get(String(record.peerId)) || [];
+        recentProactive.set(String(record.peerId), [...prev, row.text].slice(-4));
+      } catch {
+        // 记不到就算了，不影响下一轮
+      }
+    }, 800).unref?.();
   };
 
   proactive.start();
 
-  // 后台临时 agent 池（自主思考、自主活动、自主学习、主动冷启动共用），见 runtime/scratch.js
+  // 后台临时 agent 池（自主思考、自主活动、自主学习共用），见 runtime/scratch.js
   const scratchPool = createScratchPool({
     ctx,
     agents,

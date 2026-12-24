@@ -12,7 +12,14 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { Proactive, TIERS, proactivePrompt, SEEDS } from '../src/tools/proactive.js';
+import {
+  Proactive,
+  TIERS,
+  proactivePrompt,
+  SEEDS,
+  COLD_SEEDS,
+  composeOpenerBrief,
+} from '../src/tools/proactive.js';
 
 let pass = 0;
 let fail = 0;
@@ -359,6 +366,40 @@ console.log('\n[proactive] friend list failure is contained');
   ok('tick survives a thrown friend list', true);
 }
 
+console.log('\n[proactive] cold start never treats the owner as a stranger');
+{
+  const coldSpoke = [];
+  const p = new Proactive({
+    config: {
+      enabled: true, minutes: 30, quiet: '', maxIdleHours: 12,
+      coldStart: true, otherChance: 1, otherMaxPerDay: 100, otherCooldownHours: 0,
+    },
+    logger: silent,
+    dataDir: newDir(),
+    sessions: () => [],
+    isOwner: (qq) => qq === OWNER,
+    friends: async () => [{ user_id: OWNER }, { user_id: OTHER }],
+    onColdSpeak: async (qq) => { coldSpoke.push(qq); },
+  });
+  await p.tick();
+  eq('owner is excluded from cold list', coldSpoke.includes(OWNER), false);
+  eq('a real unseen friend still gets an opener', coldSpoke, [OTHER]);
+}
+
+console.log('\n[proactive] consecutive openings do not repeat the same angle');
+{
+  const spoke = [];
+  const p = makeProactive({
+    sessions: [sess('kv', OTHER, 30, spoke)],
+    config: { ownerChance: 0, otherChance: 1, otherMaxPerDay: 100, otherCooldownHours: 0 },
+  });
+  for (let i = 0; i < 8; i += 1) await p.tick();
+  const angles = spoke.map((s) => s.seed.split('；')[0]);
+  eq('8 consecutive openings', spoke.length, 8);
+  ok('at least 5 distinct angles over 8 openings', new Set(angles).size >= 5);
+  ok('no identical angle back-to-back', angles.every((a, i) => i === 0 || a !== angles[i - 1]));
+}
+
 // ─────────────────────────────────────────────────────────────
 // Opening lines must be generated, not echoed.
 //
@@ -370,6 +411,7 @@ console.log('\n[proactive] friend list failure is contained');
 console.log('\n[proactive] topic is not the line');
 {
   ok('SEEDS is non-empty', Array.isArray(SEEDS) && SEEDS.length > 0);
+  ok('COLD_SEEDS is non-empty', Array.isArray(COLD_SEEDS) && COLD_SEEDS.length > 0);
 
   // Imperative markers that started every old seed.
   const imperative = SEEDS.filter((s) => /^(ask|tell|say|remind|let)\b/i.test(String(s).trim()));
@@ -379,23 +421,49 @@ console.log('\n[proactive] topic is not the line');
   // assertion survives if someone re-adds one.
   const cnImperative = SEEDS.filter((s) => /^(\u95ee|\u8bf4|\u8ba9|\u53eb|\u544a\u8bc9)/.test(String(s).trim()));
   eq('no imperative seeds (cjk)', cnImperative, []);
+
+  // Angles are abstract, not ready-made questions the model can echo.
+  ok('angles are not questions', [...SEEDS, ...COLD_SEEDS].every((s) => !/[?？]$/.test(String(s).trim())));
 }
 
-console.log('\n[proactive] prompt separates topic from utterance');
+console.log('\n[proactive] opener brief combines angle, form, tone');
 {
-  const prompt = proactivePrompt('what they ate today', {});
-  ok('marks it as a topic', prompt.includes('\u60f3\u804a\u7684\u8bdd\u9898'));
-  ok('says topic is not the line', prompt.includes('\u4e0d\u662f\u4f60\u8981\u53d1\u7684\u53e5\u5b50'));
-  ok('asks for own wording', prompt.includes('\u7528\u4f60\u81ea\u5df1\u7684\u8bdd'));
-  ok('forbids meta phrasing', prompt.includes('\u76f4\u63a5\u8bf4\u4eba\u8bdd'));
-  ok('includes the topic text', prompt.includes('what they ate today'));
+  const a = composeOpenerBrief(['angle-a'], () => 0);
+  ok('includes angle', a.includes('angle-a'));
+  ok('includes form', a.includes('\u8868\u8fbe\u65b9\u5f0f：'));
+  ok('includes tone', a.includes('\u8bed\u6c14：'));
+  eq(
+    'deterministic first combination',
+    a,
+    'angle-a；表达方式：只说一句陈述，不提问；语气：懒懒的，像刚醒或者快睡了',
+  );
+  const b = composeOpenerBrief(['angle-a'], () => 0.999999);
+  ok('different rng gives different wording', b !== a);
+}
+
+console.log('\n[proactive] prompt gives direction, not a line');
+{
+  const prompt = proactivePrompt('some abstract direction', {});
+  ok('marks it as a direction', prompt.includes('\u8fd9\u6b21\u7684\u65b9\u5411'));
+  ok('says it is not the line', prompt.includes('\u4e0d\u662f\u53f0\u8bcd'));
+  ok('forbids copying', prompt.includes('不许照抄'));
+  ok('bans canned openers', prompt.includes('\u7edd\u4e0d\u7528\u8fd9\u4e9b\u5957\u8bdd') && prompt.includes('在吗') && prompt.includes('突然想起你'));
+  ok('does not force every opener to be a question', prompt.includes('\u4e0d\u8981\u6bcf\u6b21\u90fd\u4ee5\u95ee\u53e5\u7ed3\u5c3e'));
+  ok('includes the direction text', prompt.includes('some abstract direction'));
 }
 
 console.log('\n[proactive] prompt carries context');
 {
-  const prompt = proactivePrompt('weekend plans', { lastMessage: 'we talked about a movie' });
+  const prompt = proactivePrompt('direction', {
+    lastMessage: 'we talked about a movie',
+    thought: 'ask how the ending felt',
+    recentOpeners: ['old opener one', 'old opener two', 'old opener three', 'old opener four'],
+  });
   ok('includes last message', prompt.includes('we talked about a movie'));
-  ok('still frames it as a topic', prompt.includes('\u60f3\u804a\u7684\u8bdd\u9898'));
+  ok('includes the thought', prompt.includes('ask how the ending felt'));
+  ok('includes recent openers to avoid', prompt.includes('old opener two') && prompt.includes('old opener three') && prompt.includes('old opener four'));
+  ok('only keeps the last three recent openers', !prompt.includes('old opener one'));
+  ok('still frames it as a direction', prompt.includes('\u8fd9\u6b21\u7684\u65b9\u5411'));
 }
 
 console.log('\n[proactive] long context is truncated');

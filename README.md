@@ -13,7 +13,7 @@ QQ 消息收进来后交给 DSH 的 agent loop 处理，模型回复再经 OneBo
 - **系统提示词**：把 DSH 默认的编码助手指令替换成你自己的人设，并附加当前时间、身份卡、三层长期记忆、她正在琢磨的念头、学到的说法、token 用量
 - **工具**：记事/提醒、电脑操作、长期记忆、QQ 流行语学习、图片理解、安卓真机（adb）、token 用量查询等
 - **危险操作确认码**：`power` / `control` / `admin` 需要先回一条 `确认 1234` 才真的执行
-- **主动搭话 / 自主思考 / 自主学习 / 自主活动**：安静久了可以主动找人说话，闲时可以生成念头、从聊天里积累说法、挑一件事去做（均可按配置开关）
+- **主动搭话 / 自主思考 / 自主学习 / 自主活动**：安静久了会主动找人说话。主动搭话不套固定话题：每次随机抽灵感角度、表达方式和语气，禁用「在吗 / 吃了吗 / 最近怎么样」这类开场白，并避开最近说过的话；走真实会话，人设、记忆和上下文保持一致。闲时还能生成念头、从聊天里积累说法、挑一件事去做（均可按配置开关）
 - **多会话隔离**：每个 QQ 私聊 / 群聊对应独立会话；后台临时 agent 固定 sessionKey，可 resume
 
 ## 环境要求
@@ -138,7 +138,7 @@ node tests/prune.mjs
 node tests/usage.mjs
 ```
 
-合计 596 项。
+合计 612 项。
 
 `tests/e2e.mjs`、`tests/tools.mjs`、`tests/load-sim.mjs`、`tests/image-block.mjs`、`tests/web-search.mjs` 需要本机安装 DeepSeek Harness，用 Electron 作为 Node 运行（`ELECTRON_RUN_AS_NODE=1`），并依赖本机 DSH 的安装路径；它们会自动探测常见安装位置，或用环境变量指定。`tests/e2e.mjs` 还会找 profile 里的插件链接，可用 `QQBOT_PLUGIN_PATH` 覆盖插件入口路径。
 

@@ -181,13 +181,10 @@ console.log('\n[isolation] textFor 注入的是单会话内容');
 // ─────────────────────────────────────────────────────────────
 // Scratch agent keys must be a fixed set.
 //
-// Real incident: onColdSpeak built one agent per contact with a key of
-// `cold:${qq}`, and each key derives its own sessionId. Every proactive
-// opening line to a new person therefore created a brand-new DSH session,
-// so the GUI conversation list grew with the friend count.
-//
-// This locks the shape: the key set is constant, and it does not contain any
-// per-contact value.
+// Real incident: onColdSpeak once built one agent per contact with a key of
+// `cold:${qq}`, and each key derived its own sessionId. Cold outreach now uses
+// the real QQ session instead; scratch agents are only the three background
+// loops. Keep their key set constant and free of per-contact values.
 console.log('\n[isolation] scratch agent keys are fixed');
 {
   // Mirrors session-manager.deriveSessionId
@@ -196,23 +193,16 @@ console.log('\n[isolation] scratch agent keys are fixed');
     return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
   };
 
-  const SCRATCH_KEYS = ['cold', 'mind', 'act', 'learn'];
+  const SCRATCH_KEYS = ['mind', 'act', 'learn'];
 
-  eq('scratch key count is 4', SCRATCH_KEYS.length, 4);
+  eq('scratch key count is 3', SCRATCH_KEYS.length, 3);
   ok('keys are all plain words', SCRATCH_KEYS.every((k) => /^[a-z]+$/.test(k)));
   eq('no duplicate keys', new Set(SCRATCH_KEYS).size, SCRATCH_KEYS.length);
 
   // Each key maps to exactly one session id, and they never collide.
   const ids = SCRATCH_KEYS.map((k) => derive(`onebot:10000001:${k}:self`));
-  eq('4 distinct session ids', new Set(ids).size, 4);
-
-  // The whole point: a per-contact key would explode the session count.
-  // Show that a numeric key produces a different id (i.e. would have created
-  // another session), which is exactly what the fixed key avoids.
-  const perContact = ['1111111111', '2222222222', '3333333333']
-    .map((qq) => derive(`onebot:10000001:cold:${qq}:self`));
-  eq('per-contact keys would make 3 sessions', new Set(perContact).size, 3);
-  ok('per-contact ids differ from the fixed cold id', perContact.every((id) => id !== derive('onebot:10000001:cold:self')));
+  eq('3 distinct session ids', new Set(ids).size, 3);
+  ok('cold is no longer a scratch key', !SCRATCH_KEYS.includes('cold'));
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -236,6 +226,7 @@ console.log('\n[isolation] scratch agent resumes before creating');
     readFileSync(new URL('../src/runtime/scratch.js', import.meta.url), 'utf8'),
     readFileSync(new URL('../src/runtime/background.js', import.meta.url), 'utf8'),
   ].join('\n');
+  const indexSrc = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
 
   ok('calls agents.resume', /agents\.resume\(/.test(src));
   ok('falls back to agents.create', /agents\.create\(\{/.test(src));
@@ -244,10 +235,11 @@ console.log('\n[isolation] scratch agent resumes before creating');
 
   // The per-contact key is what used to spawn a session per stranger.
   ok('no per-contact scratch key', !/cold:\$\{qq\}/.test(src));
+  ok('cold outreach uses a real peer session', /onColdSpeak[\s\S]{0,1200}manager\.getOrCreate\('c2c'/.test(indexSrc));
 
   const keys = [...src.matchAll(/runScratchAgent\('([^']+)'/g)].map((m) => m[1]);
   ok('scratch keys are literal words', keys.length > 0 && keys.every((k) => /^[a-z]+$/.test(k)));
-  eq('scratch key set', [...new Set(keys)].sort(), ['act', 'cold', 'learn', 'mind']);
+  eq('scratch key set', [...new Set(keys)].sort(), ['act', 'learn', 'mind']);
 }
 
 // ─────────────────────────────────────────────────────────────

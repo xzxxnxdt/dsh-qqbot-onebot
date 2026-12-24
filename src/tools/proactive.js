@@ -19,28 +19,72 @@ import { loadJson, saveJson } from './storage.js';
 import { inQuietHours } from '../util/quiet.js';
 import path from 'node:path';
 
-// 主动开口的"由头"。
+// 主动开口的「灵感角度」——不是话题，更不是台词。
 //
-// 这里写的必须是「想聊什么」，不是「要说的那句话」。
-// 之前这些条目是祈使句（"问对方今天有没有好好吃饭"），模型会照抄，
-// 于是对方收到的就是这句指令原文——她自己不会把它变成人话。
-// 现在改成中性的意图描述，配合 thinkPrompt 里「这是话题，不是台词」的说明。
+// 之前这里是一串具体话题（今天吃的什么/周末打算怎么过/最近睡得怎么样）。
+// 模型几乎照着题目问，结果每次主动开口都像同一张问卷：
+// 「吃了吗」「在忙啥」「最近怎么样」「突然想起你了」。
+//
+// 现在只给抽象方向，再临时抽一个表达方式和语气组合；三者都只是方向，
+// 提示词会明确禁止照抄，并禁用常见的开场白套话。
 export const SEEDS = [
-  '今天吃的什么',
-  '现在在忙什么',
-  '今天有没有遇到什么特别的事',
-  '周末打算怎么过',
-  '最近在追的剧或者番',
-  '最近睡得怎么样',
-  '今天的天气',
-  '最近有没有吃到什么好吃的',
-  '有点想对方了',
-  '对方最近是不是有点累',
-  '上次聊到的那件事后来怎么样了',
-  '突然想起对方了',
-  '对方有没有什么烦心事',
-  '想找个人说会儿话',
+  '此刻的作息或状态（比如太晚、饭点、刚醒、有点困）',
+  '刚刚发生的一件很小的事，随口带一句',
+  '一个具体又有点怪的小问题，别问吃了吗、在干嘛、最近怎么样',
+  '对某件小事的一句吐槽（天气、通勤、吃的、困、无聊、钱包）',
+  '想拉对方一起做件很小的事（打游戏、听歌、看个东西），不勉强',
+  '一句嘴硬的关心，别客套，别说注意身体、早点休息',
+  '半句话或一个语气词，留个话头，不追问',
+  '一个突然冒出来的怪念头或假设，随口说说',
+  '对方之前提过的一个小细节，隔了一阵突然有了反应',
+  '直接说现在的心情或状态，不解释原因',
+  '想起两人之间某个共同的小事或梗，轻轻带一句',
+  '单纯想跟对方说句话，但别用想找人说说话这种说法',
+  '稍微损对方一句但并不真生气，带点熟人的随意',
+  '承认自己这会儿有点无聊，但别像在诉苦',
 ];
+
+/** 从没聊过的人没有共同上下文：不能给「接着上次聊」「想起对方的小习惯」这类角度 */
+export const COLD_SEEDS = [
+  '此刻的时间或作息（比如几点、犯困、饿了）',
+  '一个具体又有点怪的小问题，别问吃了吗、在干嘛、最近怎么样',
+  '对某件小事的一句吐槽（天气、通勤、吃的、困、无聊、手机）',
+  '一个突然冒出来的怪念头或假设，随口说说',
+  '直接说现在的一点点状态或心情，不解释原因',
+  '半句话或一个语气词，留个话头，不追问',
+  '随口猜一句对方现在可能在干嘛，但别查户口',
+  '一句嘴硬的关心，别客套',
+];
+
+const FORMS = [
+  '只说一句陈述，不提问',
+  '丢一个具体、有点意外的小问题，别像查户口',
+  '只说半句，或者一个短感叹，留个话头',
+  '轻轻吐槽一句，别长篇',
+  '逗对方一下，点到为止',
+  '说一句自己的小糗事，别卖惨',
+  '直接开口，不铺垫',
+];
+
+const TONES = [
+  '懒懒的，像刚醒或者快睡了',
+  '随口，想到哪说到哪',
+  '嘴硬、不太坦率',
+  '有点无聊，软绵绵的',
+  '心情还不错，轻快一点',
+  '带点困意，句子短一点',
+  '稍微欠欠的，像熟人互损',
+  '有点饿或馋，但别提吃了吗',
+];
+
+/**
+ * 抽一条「灵感方向 + 表达方式 + 语气」。
+ * 导出出来是为了能单独测；日常调用不传参数即可。
+ */
+export function composeOpenerBrief(pool = SEEDS, rng = Math.random) {
+  const pick = (arr) => arr[Math.floor(rng() * arr.length) % arr.length];
+  return `${pick(pool)}；表达方式：${pick(FORMS)}；语气：${pick(TONES)}`;
+}
 
 /**
  * 两套频率参数。
@@ -78,10 +122,19 @@ export class Proactive {
     this.#friends = friends;
     this.#onColdSpeak = onColdSpeak;
     this.#selfId = String(selfId || '');
-    this.#state = loadJson(this.#stateFile, { date: '', count: 0, ownerCount: 0, otherCount: 0, last: {} });
+    this.#state = loadJson(this.#stateFile, {
+      date: '',
+      count: 0,
+      ownerCount: 0,
+      otherCount: 0,
+      last: {},
+      seedHistory: {},
+    });
     // 老状态文件只有 count，补上两个分项，免得升级后读不到
     if (this.#state.ownerCount === undefined) this.#state.ownerCount = 0;
     if (this.#state.otherCount === undefined) this.#state.otherCount = 0;
+    // 每个目标最近用过的角度（避免同一个人反复收到同一种开场）
+    if (!this.#state.seedHistory || typeof this.#state.seedHistory !== 'object') this.#state.seedHistory = {};
   }
 
   get enabled() {
@@ -167,6 +220,8 @@ export class Proactive {
           .map((f) => String(f?.user_id ?? f?.uin ?? ''))
           .filter((qq) => qq && !known.has(qq))
           .filter((qq) => !this.#selfId || qq !== this.#selfId)
+          // 主人就算暂时没有活跃会话，也不是「没聊过的人」。绝不拿陌生人开场白去找主人。
+          .filter((qq) => !(typeof this.#isOwner === 'function' && this.#isOwner(qq)))
           .map((qq) => ({
             key: `cold:${qq}`,
             peerId: qq,
@@ -206,7 +261,7 @@ export class Proactive {
     const { chance } = this.#paramsFor(tier);
     if (Math.random() > chance) return;
 
-    const seed = SEEDS[Math.floor(Math.random() * SEEDS.length)];
+    const seed = this.#pickBrief(target.key, target.cold === true);
 
     this.#logger?.info?.(`[proactive] 想对 ${target.key}（${tier}）说：${seed}`);
     this.#markSent(target.key);
@@ -222,6 +277,23 @@ export class Proactive {
 
   #inQuietHours() {
     return inQuietHours(this.#config.quiet ?? '0-8');
+  }
+
+  /**
+   * 给这个目标抽一个最近的「灵感角度」。
+   * 同一个目标最近用过的角度的不用，避免几轮下来都是同一种开场。
+   */
+  #pickBrief(key, cold = false) {
+    const pool = cold ? COLD_SEEDS : SEEDS;
+    const hist = this.#state.seedHistory ?? {};
+    const recent = new Set(Array.isArray(hist[key]) ? hist[key] : []);
+    const fresh = pool.filter((s) => !recent.has(s));
+    const source = fresh.length ? fresh : pool;
+    const angle = source[Math.floor(Math.random() * source.length) % source.length];
+    const keep = Math.max(0, Math.min(4, pool.length - 1));
+    hist[key] = [...(Array.isArray(hist[key]) ? hist[key] : []), angle].slice(-keep);
+    this.#state.seedHistory = hist;
+    return composeOpenerBrief([angle]);
   }
 
   /** 跨天了就把三个计数清零 */
@@ -278,22 +350,40 @@ function formatDate(d) {
   return `${y}-${m}-${dd}`;
 }
 
-/** 生成主动搭话的提示词片段（交给 agent 正常生成，不另调模型） */
-export function proactivePrompt(seed, { lastMessage } = {}) {
+/**
+ * 生成主动搭话的提示词片段（交给 agent 正常生成，不另调模型）。
+ *
+ * brief 只描述「往哪个方向想、用什么口吻」，绝不能让模型当成现成句子复述。
+ * 之前把「最近睡得怎么样」这类具体话题给模型，它十个字就照抄回来，
+ * 每次主动开口都像同一张问卷。这里改成抽象方向 + 随机表达要求 + 明确禁句。
+ */
+export function proactivePrompt(brief, { lastMessage, thought, recentOpeners } = {}) {
   const parts = [
-    '【现在是你在主动开口】',
-    '对方安静了一会儿，你想找 ta 说话。',
-    // seed 是「想聊什么」，不是「要说的那句话」。之前直接把祈使句 seed
-    // 嵌进提示词，模型会照抄，对方收到的就是那句指令原文。必须说清区别。
-    `想聊的话题：${seed}`,
-    '注意：上面那行只是话题方向，不是你要发的句子。用你自己的话把它说出来。',
-    '总长不超过 25 个字，像 QQ 上随口一说。',
-    '不要解释你为什么突然说话，不要提 AI，不要一次说两件事。',
-    '不要出现「问对方」「想聊」这类 meta 说法，直接说人话。',
-    '必须是一句话，不要带任何前缀或标注。',
+    '【现在你想主动找 ta 说句话】',
+    '不是回复，是隔了一阵你突然想开口。别把它当成开场白任务。',
+    '',
+    '这次的方向（只是方向，不是台词，不许照抄、不许换词复述）：',
+    String(brief || SEEDS[0]),
   ];
-  if (lastMessage) {
-    parts.push(`你们上次聊到：${String(lastMessage).slice(0, 60)}`);
+  if (thought) {
+    parts.push(`你心里一直憋着想说的：${String(thought).slice(0, 80)}（能顺着说就顺，不合适就忽略，别复述）`);
   }
+  if (lastMessage) {
+    parts.push(`你们上次聊到：${String(lastMessage).slice(0, 60)}（能接就接，不接也行，别硬提）`);
+  }
+  if (Array.isArray(recentOpeners) && recentOpeners.length) {
+    parts.push(`最近主动说过：${recentOpeners.slice(-3).join(' / ')}。换种说法、换个句式，别重复。`);
+  }
+  parts.push(
+    '',
+    '写成什么样：',
+    '- 像 QQ 上随手给熟人发的一条，不像开场白，不像客服。不要打招呼，不自我介绍，不解释为什么发消息。',
+    '- 绝不用这些套话：在吗、在干嘛、在忙什么、吃了吗、吃的什么、最近怎么样、最近还好吗、睡了吗、睡得怎么样、最近累不累、忙不忙、突然想起你/想起你了、想找个人说说话、今天天气、周末打算。',
+    '- 不要每次都以问句结尾。可以只是陈述、半句话、吐槽、一个怪问题；也可以问，但要具体、有画面、带一点你自己的判断。',
+    '- 不超过 25 个字，越短越好，只发一条。不要加引号、括号、表情注解、Markdown、话题标签。',
+    '- 口语，可省主语、可用语气词和半截话。别用「呀/呢」装可爱，别强行撒娇，别用「嘿嘿/哈哈」凑气氛。',
+    '- 直接给正文；不解释思路，不提 AI / 模型 / 提示词 / 角色设定。',
+    '- 上面给的方向只是灵感，不贴合此刻的感觉就按你自己的感觉写，别硬套。',
+  );
   return parts.join('\n');
 }
